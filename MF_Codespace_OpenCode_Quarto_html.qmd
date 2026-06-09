@@ -1,0 +1,986 @@
+---
+lang: ja
+title: "統計データ分析入門"
+subtitle: "Codespaces · OpenCode · Quarto Markdown"
+author: "Guillaume Ladmiral ラドミラル・ギヨーム — 大阪医療技術学園専門学校 (OCMT)"
+date: "2026-05-26"
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+---
+
+# Codespaces — 作業環境を準備する
+
+## この授業の目的
+
+GitHub そのものを学ぶのではありません。
+
+::: {.callout-tip}
+**目的:** Codespace の中で R と Quarto を使い、データを読み、グラフを描き、結果を解釈する。
+:::
+
+GitHub はファイルの配布と保存のために使います。
+
+---
+
+## 重要なルール: 半角で入力する
+
+ファイル名・拡張子・コードは**半角 ASCII** で入力します。
+
+::: {.callout-warning}
+全角は使わない: `ＲＥＡＤＭＥ．ｍｄ`
+:::
+
+::: {.callout-tip}
+半角を使う: `README.md`
+:::
+
+---
+
+## 全体の流れ
+
+```
+教員テンプレート  →  自分のコピー  →  Codespace  →  分析・グラフ・提出
+```
+
+- **教員テンプレート**: 元ファイル。直接作業しない
+- **自分のコピー**: 自分の GitHub アカウントに複製
+- **Codespace**: ブラウザ上の VS Code。ここで R を使う
+
+---
+
+## セットアップ手順
+
+### 1. テンプレートを開く
+
+```
+https://github.com/Ladmiral-Guillaume/OCMT-Psychometrics
+```
+
+### 2. コピーを作る
+
+**Use this template** → **Create a new repository**
+
+### 3. 設定する
+
+| 項目 | 設定 |
+|------|------|
+| Owner | 自分のアカウント |
+| Repository name | 短い名前（例: `stats2026`） |
+| 公開範囲 | **Private**（授業の指示に従う） |
+
+### 4. 確認する
+
+::: {.callout-tip}
+左上が `自分のユーザー名 / 自分のリポジトリ名` になっているか確認。
+:::
+
+::: {.callout-warning}
+`Ladmiral-Guillaume / OCMT-Psychometrics` のままなら間違い。そこで作業しない。
+:::
+
+### 5. Codespace を開く
+
+**Code** → **Codespaces** → **Create codespace on main**
+
+初回は環境構築に数分かかります。Explorer に `data/` と `.qmd` ファイルが見えたら準備完了です。
+
+---
+
+## Codespace の画面
+
+Codespace はブラウザで動く VS Code です。
+
+| パネル | 役割 |
+|--------|------|
+| **Explorer**（左） | ファイル一覧 |
+| **Editor**（中央） | `.qmd` を編集 |
+| **Terminal**（下部） | コマンド実行 |
+| **Source Control**（左） | 保存・提出 |
+
+---
+
+## 作業の基本
+
+### .qmd ファイルを開く
+
+Explorer から `starter_analysis.qmd` や `second_demo.qmd` を開きます。
+`.qmd` は文章・R コード・グラフ・表を一つのファイルにまとめたものです。
+
+### R コードを実行する
+
+コードチャンクの中で `Ctrl+Enter` を押すと、その行が実行されます。
+結果やグラフはすぐ下に表示されます。
+
+```{r}
+#| eval: false
+library(ggplot2)
+ggplot(cars, aes(x = speed, y = dist)) +
+  geom_point()
+```
+
+### Render で HTML を作る
+
+ターミナルで:
+
+```bash
+quarto render starter_analysis.qmd
+```
+
+または VS Code の **Render** ボタンを押します。ブラウザで開ける HTML ファイルが作られます。
+
+---
+
+## 保存と提出
+
+| 操作 | いつ | ショートカット |
+|------|------|---------------|
+| **Save** | こまめに | `Ctrl+S` |
+| **Render** | 出力を確認したい時 | Render ボタン |
+| **Commit** | 一区切りごと | Source Control パネル |
+| **Sync** | 提出・共有時 | Source Control パネル |
+
+::: {.callout-tip}
+**覚え方:** Save は作業中。Commit は区切り。Sync は提出。
+:::
+
+### Commit の手順
+
+1. `Ctrl+S` で保存
+2. Source Control を開く（左側）
+3. メッセージを書く（例: `散布図を追加`）
+4. Commit → Sync
+
+---
+
+## 授業の流れ
+
+### 開始時
+
+自分のコピーを開く → **Code** → Codespace を開く → `.qmd` を開く
+
+### 授業中
+
+説明を読む → R を実行する → グラフを見る → 解釈を書く → `Ctrl+S`
+
+### 終了時
+
+`Ctrl+S` → Render → Commit → Sync（提出が必要なら）→ Codespace 停止
+
+---
+
+## Codespace を停止する
+
+[github.com/codespaces](https://github.com/codespaces) を開き、`...` → **Stop codespace**。
+
+- 約 30 分操作がないと自動停止します
+- 停止後もファイルは残っています。次回再開できます
+- **Stop** と **Delete** は別です。Stop は一時停止、Delete は削除
+
+::: {.callout-important}
+停止前に `Ctrl+S` + Render + Commit + Sync を忘れずに。
+提出物は GitHub.com に反映されていることを確認してください。
+:::
+
+---
+
+## よくある失敗
+
+- 教員テンプレートで作業してしまう → **自分のコピーか毎回確認**
+- Save だけで Commit/Sync を忘れる → **提出時は Sync まで**
+- `.qmd` ではなく出力 HTML だけを見ている → **ソースを編集する**
+- 個人情報をアップロードする → **公開しない**
+
+---
+
+## まとめ
+
+1. **自分のコピー**から Codespace を開く
+2. **`.qmd`** を編集し、R を実行し、グラフを描く
+3. **Save → Commit → Sync** の順を守る
+4. 終わったら **Stop** する
+
+---
+
+# OpenCode TUI — AI に作業を依頼する
+
+## OpenCode とは
+
+ターミナルで動く AI コーディングエージェントです。
+
+この授業での使い方:
+- **スキルファイルを読ませる**: AGENTS.md や skill ファイルの指示を理解させる
+- **R スクリプトを書く**: データ分析コードの作成・修正
+- **`.qmd` ファイルを編集する**: Quarto 教材の作成・修正
+
+---
+
+## 起動と最初の一歩
+
+Codespace の VS Code で統合ターミナルを開き、以下を実行:
+
+```bash
+opencode
+```
+
+TUI が開いたら、まずこう入力:
+
+::: {.callout-tip}
+## TUI に入力する内容
+
+```
+Explain this workspace. Do not edit files.
+```
+
+（このワークスペースを説明してください。
+　ファイルは編集しないでください。）
+:::
+
+---
+
+## 三つの基本記号
+
+### `/` — TUI を操作する
+
+OpenCode そのものへの命令です。AI への依頼ではありません。
+
+```
+/help        → ヘルプを開く
+/models      → 使えるモデルを見る
+/new         → 新しい会話を始める
+```
+
+### `@` — ファイルを会話に渡す
+
+指定したファイルの中身を読み取り、AI との会話に追加します。
+
+```
+@AGENTS.md   → AGENTS.md の内容が会話に入る
+@lesson.qmd  → lesson.qmd の内容が会話に入る
+```
+
+ファイル名の一部だけ入力しても、あいまい検索で補完されます。
+`@` を使うと「このファイルについて教えて」と言えるようになります。
+
+### `!` — ターミナルコマンドを実行する
+
+シェルコマンドを実行し、その出力結果を会話に追加します。
+
+```
+!ls                      → ファイル一覧が会話に入る
+!quarto render file.qmd  → レンダー結果（成功/エラー）が会話に入る
+```
+
+エラーが出た時、`!quarto render` の結果を会話に渡せば、
+AI がエラー内容を読んで原因を説明できます。
+
+---
+
+## よく使うスラッシュコマンド
+
+| コマンド | 動作 |
+|----------|------|
+| `/help` | 使えるコマンド一覧 |
+| `/connect` | プロバイダ・API キー設定（初回のみ） |
+| `/models` | 利用可能なモデル一覧 |
+| `/variants` | 同じモデルの「深く考える」「速く答える」を切替 |
+| `/new` | 新しい会話を始める |
+| `/undo` | 直前の変更を取り消す |
+
+**モデルの切り替え:**
+
+| 操作 | 動作 |
+|------|------|
+| `/models` | モデル一覧から別のモデルを選ぶ |
+| `/variants` | 同じモデルの variant 一覧を表示 |
+| `Ctrl+T` | variant を順に切り替える |
+
+variant とは、同じモデルで「考える深さ」だけを変えた設定です。
+例: Claude Sonnet の `high`（標準）→ `max`（最大限考える）。
+複雑な修正は `max`、簡単な質問は `high` で十分です。
+
+---
+
+## エージェント: plan と build
+
+`Tab` キーで切り替え。`Shift+Tab` で逆方向。
+
+| エージェント | 用途 |
+|-------------|------|
+| `plan` | 読む・分析する・修正案を出す（編集しない） |
+| `build` | 編集する・コマンドを実行する |
+
+**原則**: まず `plan` で読む。編集が必要なら `build` に切り替える。
+
+---
+
+## 使い方 1: スキルを読ませる
+
+::: {.callout-tip}
+## TUI に入力（plan エージェント）
+
+```
+Read @AGENTS.md.
+Summarize the rules for this project.
+Do not edit files.
+```
+
+（@AGENTS.md を読んでください。
+　このプロジェクトのルールを要約してください。
+　ファイルは編集しないでください。）
+:::
+
+OpenCode がプロジェクトのルールを理解し、それに従って作業します。
+
+---
+
+## 使い方 2: R スクリプトを書く
+
+::: {.callout-tip}
+## TUI に入力（build エージェント）
+
+```
+In @analysis.R, add a section that
+reads the CSV file and computes
+summary statistics for each column.
+Use the tidyverse packages.
+```
+
+（@analysis.R に、CSV ファイルを読み込んで
+　各列の要約統計量を計算するセクションを
+　追加してください。tidyverse を使ってください。）
+:::
+
+OpenCode がコードを提案し、あなたが確認して承認します。
+
+---
+
+## 使い方 3: .qmd ファイルを編集する
+
+::: {.callout-tip}
+## TUI に入力（build エージェント）
+
+```
+Fix the YAML header in @lesson.qmd.
+Do not change the lesson content.
+After editing, run:
+!quarto render lesson.qmd
+```
+
+（@lesson.qmd の YAML ヘッダーを直してください。
+　教材の内容は変えないでください。
+　編集後、!quarto render lesson.qmd を実行してください。）
+:::
+
+修正後、レンダー結果を確認します。
+
+---
+
+## 承認のルール
+
+OpenCode がファイル編集やコマンド実行を提案したら、
+**承認画面**が表示されます。以下を確認してから承認:
+
+- どのファイルを編集するのか
+- どのコマンドを実行するのか
+- 範囲が依頼より広くないか
+
+::: {.callout-warning}
+迷ったら止める。間違えたら `/undo`。
+:::
+
+---
+
+## 確認の習慣
+
+作業後は必ず三つを確認:
+
+1. **Editor**: 変更されたファイル本文
+2. **Terminal**: `!quarto render` の結果
+3. **Preview**: 出力 PDF の見え方
+
+::: {.callout-important}
+OpenCode の説明だけで終わらせない。
+:::
+
+---
+
+## まとめ
+
+| 操作 | キー |
+|------|------|
+| 起動 | `opencode` |
+| TUI 操作 | `/help` `/models` `/new` `/undo` |
+| ファイル参照 | `@ファイル名` |
+| コマンド実行 | `!コマンド` |
+| 読む | `Tab` → `plan` |
+| 編集 | `Tab` → `build` |
+| 確認 | Editor + Terminal + Preview |
+
+小さく読み、小さく直し、必ず確認する。
+
+---
+
+## 参考リンク
+
+[OpenCode 公式ドキュメント](https://opencode.ai/docs/) —
+[TUI](https://opencode.ai/docs/tui/) /
+[Agents](https://opencode.ai/docs/agents/) /
+[Commands](https://opencode.ai/docs/commands/)
+
+---
+
+# Quarto Markdown — 文書を書く
+
+## Quarto とは / Markdown とは
+
+**Quarto** はソースファイル（`.qmd`）をレンダーして HTML や PDF を作る道具です。
+
+**Markdown** は文書の構造を書くための記法です。プレーンテキストで見出し・強調・リストなどを表現します。
+
+| 要素 | 役割 |
+|------|------|
+| Markdown | 文書の構造を書く |
+| Quarto | ソースをレンダーする |
+| HTML | 出力（ブラウザで見る） |
+
+この授業では出力形式を **HTML だけ**に限定します。
+
+---
+
+## 重要: 記号は半角で入力する
+
+日本語入力中でも、Markdown の記号は必ず**半角**で入力します。
+
+::: {.callout-warning}
+## 間違い（全角）
+
+```
+＃ はじめに
+＊強調＊
+＄x + 1＄
+```
+
+全角記号はただの文字になり、Markdown として機能しません。
+:::
+
+::: {.callout-tip}
+## 正しい（半角）
+
+```
+# はじめに
+*強調*
+$x + 1$
+```
+
+半角記号だけが Markdown 記法として働きます。
+:::
+
+::: {.callout-important}
+`＃` と `#` は別の文字です。見た目ではなく、入力した文字を確認してください。
+:::
+
+---
+
+## 見出しを作る
+
+`#` の数で見出しのレベルを変えます。
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+# レベル1 見出し
+
+## レベル2 見出し
+
+### レベル3 見出し
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+**レベル1 見出し**（大）  
+**レベル2 見出し**（中）  
+**レベル3 見出し**（小）
+:::
+
+---
+
+## 文字の強調
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+これは *斜体* の文字です。
+
+これは **太字** の文字です。
+
+これは ***太字の斜体*** です。
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+これは *斜体* の文字です。
+
+これは **太字** の文字です。
+
+これは ***太字の斜体*** です。
+:::
+
+---
+
+## リストを作る
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+- りんご
+- みかん
+- なし
+
+1. ファイルを開く
+2. 文章を編集する
+3. 文書をレンダーする
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+- りんご
+- みかん
+- なし
+
+1. ファイルを開く
+2. 文章を編集する
+3. 文書をレンダーする
+:::
+
+---
+
+## 入れ子のリスト
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+1. 最初の手順
+2. 次の手順
+   - 詳細A
+   - 詳細B
+3. 最後の手順
+```
+:::
+
+::: {.callout-important}
+下位リストには**字下げ（半角スペース）**が必要です。
+順序付きリスト（`1. `）では3文字分、順序なしリスト（`- `）では2文字分の字下げが目安です。
+字下げがないと、Markdown は入れ子構造を認識できません。
+:::
+
+---
+
+## ハイパーリンク
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+普通のリンク:
+https://quarto.org
+
+名前付きリンク:
+[Quarto ウェブサイト](https://quarto.org)
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+普通のリンク: https://quarto.org
+
+名前付きリンク: [Quarto ウェブサイト](https://quarto.org)
+:::
+
+---
+
+## 引用ブロック
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+これは普通の文です。
+
+> これは引用ブロックです。
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+これは普通の文です。
+
+> これは引用ブロックです。
+:::
+
+---
+
+## コードの表示
+
+言語を指定しない ` ``` ` は、コードを表示するだけで実行しません。
+
+::: {.callout-tip}
+## 入力する内容
+
+````markdown
+ファイル名は `first_document.qmd` です。
+
+```
+x <- 1 + 2
+x
+```
+````
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+```
+x <- 1 + 2
+x
+```
+:::
+
+`{r}` をつけると実行されます。つけなければ表示だけです。
+
+---
+
+## 表
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+| 項目 | 値 |
+|------|----|
+| A    | 10 |
+| B    | 20 |
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+| 項目 | 値 |
+|------|----|
+| A    | 10 |
+| B    | 20 |
+:::
+
+---
+
+## 数式
+
+::: {.callout-tip}
+## 入力する内容
+
+```markdown
+インライン数式: 平均は $\bar{x}$ と書く。
+
+表示数式:
+$$
+\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i
+$$
+```
+:::
+
+::: {.callout-note}
+## 表示される結果
+
+インライン数式: 平均は $\bar{x}$ と書く。
+
+表示数式:
+$$
+\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i
+$$
+:::
+
+---
+
+## 練習 1: 最初の Markdown ファイル
+
+::: {.callout-tip}
+## 練習
+
+`my_first_markdown.md` というプレーンテキストファイルを作る。
+
+次の三つを入れる:
+- 見出しを一つ
+- 太字または斜体の語を一つ
+- リストを一つ
+:::
+
+---
+
+## 練習 2: 文書要素を増やす
+
+::: {.callout-tip}
+## 練習
+
+`my_first_markdown.md` に戻り、次の要素を追加する:
+- 名前付きリンクを一つ
+- 引用ブロックを一つ
+- 入れ子のリストを一つ
+- 小さな表を一つ
+:::
+
+---
+
+## .qmd ファイルと YAML ヘッダー
+
+Quarto 文書は `.qmd` という拡張子を使います。三つの部分から成ります:
+
+| 部分 | 役割 |
+|------|------|
+| YAML ヘッダー | 文書の設定 |
+| Markdown 本文 | 通常の文章 |
+| コードチャンク | 任意の実行可能コード |
+
+---
+
+## 最小限の HTML 用 YAML
+
+::: {.callout-tip}
+## YAML ヘッダーの例
+
+```yaml
+---
+title: "はじめての Quarto 文書"
+format:
+  html:
+    embed-resources: true
+---
+```
+:::
+
+- `title` : 文書タイトル
+- `format: html` : HTML 出力を指定
+- `embed-resources: true` : 単一の HTML ファイルを作る
+
+::: {.callout-warning}
+YAML では**字下げ（スペース2つ）**が重要です。`html:` の前後で字下げの深さが変わります。
+:::
+
+---
+
+## HTML にレンダーする
+
+::: {.callout-tip}
+## ターミナルで実行
+
+```bash
+quarto render my_first_quarto.qmd
+```
+:::
+
+::: {.callout-note}
+## 作成されるファイル
+
+`my_first_quarto.html`
+
+この HTML ファイルをブラウザで開きます。
+:::
+
+---
+
+## 目次を追加する
+
+::: {.callout-tip}
+## YAML に追加
+
+```yaml
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+```
+:::
+
+- `toc: true` : 目次を表示
+- `toc-depth: 2` : レベル2見出しまで目次に含める
+
+---
+
+## 練習 3: Quarto ファイルを作る
+
+::: {.callout-tip}
+## 練習
+
+`my_first_quarto.qmd` を作る。次の要素を入れる:
+
+- YAML ヘッダー（title, format: html, embed-resources: true）
+- 少なくとも三つの見出し
+- 目次（toc: true）
+- 太字、リンク、リスト、表を一つずつ
+
+HTML にレンダーして、ブラウザで確認する。
+:::
+
+---
+
+## R コードチャンク
+
+` ```{r} ` と ` ``` ` で囲むと、Quarto がレンダー時にコードを**実行**します。
+
+```{r}
+1 + 4
+```
+
+::: {.callout-note}
+上のように、コードと計算結果 `5` の両方が HTML に表示されます。
+:::
+
+`{r}` がないただの ` ``` ` は実行されず、表示だけになります。
+
+---
+
+## コードを隠して結果だけを見せる
+
+チャンクの先頭に `#| echo: false` と書くと、コードが隠れて結果だけ表示されます。
+
+```{r}
+#| echo: false
+1 + 4
+```
+
+- `#| echo: false` → コード非表示、結果だけ
+- `#| echo: true` → コードも表示（デフォルト）
+
+---
+
+## 練習 4: 計算を追加する
+
+::: {.callout-tip}
+## 練習
+
+`my_first_quarto.qmd` に R コードチャンクを一つ追加する。
+
+例:
+```{r}
+mean(c(10, 20, 30))
+```
+
+ポイント:
+- 必ず ` ```{r} ` と ` ``` ` で囲む
+- `{r}` がないとコードは実行されない
+
+レンダーして結果を確認する。
+:::
+
+---
+
+## よくある間違い
+
+### 空行の不足
+
+::: {.callout-warning}
+## 間違い
+
+```markdown
+# タイトル
+この段落が早く始まりすぎる。
+- リスト項目
+```
+:::
+
+::: {.callout-tip}
+## 正しい
+
+```markdown
+# タイトル
+
+この段落には空行がある。
+
+- リスト項目
+```
+:::
+
+空行は見出し・段落・リストを分けるために必要です。
+
+### YAML の字下げミス
+
+::: {.callout-warning}
+## 間違い
+
+```yaml
+format:
+html:
+toc: true
+```
+:::
+
+::: {.callout-tip}
+## 正しい
+
+```yaml
+format:
+  html:
+    toc: true
+```
+:::
+
+---
+
+## 保存とレンダーを混同しない
+
+| 操作 | 意味 |
+|------|------|
+| 保存 | `.qmd` ソースファイルを更新する |
+| レンダー | `.html` 出力ファイルを作成または更新する |
+| HTML を開く | レンダー済みの結果をブラウザで見る |
+
+---
+
+## 作業の流れ
+
+**`.qmd` を編集 → 保存 → レンダー → `.html` を開く**
+
+このサイクルを何度も繰り返します。
+
+---
+
+## 最終課題
+
+::: {.callout-tip}
+## 課題
+
+`profile_document.qmd` を作る。入れる内容:
+
+- HTML 出力用の YAML ヘッダー
+- 目次と三つ以上の見出し
+- 太字または斜体、リンク、表、数式
+- 任意で R コードチャンクを一つ
+
+**Markdown 記号は必ず半角で入力する。**
+:::
+
+---
+
+## 参考リンク
+
+- [Quarto 公式サイト](https://quarto.org)
+- [Quarto Markdown 基礎](https://quarto.org/docs/authoring/markdown-basics.html)
+- [Quarto HTML 出力](https://quarto.org/docs/output-formats/html-basics.html)
+- [Quarto コールアウトブロック](https://quarto.org/docs/authoring/callouts.html)

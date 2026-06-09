@@ -1,0 +1,1734 @@
+---
+title: "tinyplotによるデータ可視化と統計グラフィックス"
+subtitle: "mosaicDataを用いた解説付きチュートリアル"
+author: "Guillaume Ladmiral"
+lang: ja
+number-sections: true
+callout-appearance: simple
+callout-icon: false
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    code-summary: "コードを表示"
+    code-copy: true
+    code-link: true
+    code-overflow: wrap
+    code-tools: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# はじめに
+
+`tinyplot`は、統計グラフィックスのためのRパッケージである。`formula`（式）に基づくプロット、グループ別表示、自動凡例、ファセット、レイヤー、テーマ、専用のプロットタイプを追加し、base Rのグラフィックスシステムを拡張する。
+
+このチュートリアルは、CRANで公開されている`tinyplot`の安定版を対象とする。最初に動的テーマを設定する。動的テーマは、図中のラベルに応じて余白や間隔を調整する、整合的なグラフィックス・パラメータの集合である。セットアップ・チャンクでは、汎用的な基準として`tinytheme("clean2")`を使用する。
+
+このチュートリアルは、次の3部から構成される。
+
+1. 共通インターフェースとオプションを説明する`tinyplot`チュートリアル
+2. 異なるプロットタイプを扱う解説付きカタログ
+3. 例で使用するデータセットと変数をはじめとする付録
+
+## ごく短いR入門
+
+Rは、関数、データセット、ドキュメントをまとめた**パッケージ**によって拡張できる。基本的な作業手順は次の3段階である。
+
+1. **最初に一度だけインストールする：** `install.packages()`を使って、コンピュータにパッケージをインストールする。
+2. **セッションごとに読み込む：** Rセッションの開始時に`library()`を使う。
+3. **パッケージに収録されたデータを読み込む：** `data()`を使って、パッケージ内のデータセットを利用可能にする。
+
+```r
+install.packages(c("tinyplot", "mosaicData", "dplyr"))
+
+library(tinyplot)
+library(mosaicData)
+library(dplyr)
+```
+
+`mosaicData`パッケージには、このチュートリアルで使用する例示用データセットが収録されている。`data()`関数を使うと、現在のRセッションでデータセットを利用できる。
+
+```r
+data("HELPrct", package = "mosaicData")
+```
+
+::: {.callout-note title="自動準備"}
+この短い入門の直後にある非表示のセットアップ・チャンクが、必要なパッケージ、データセット、作業用に準備した表を自動的に読み込む。元のデータセットは変更されない。
+:::
+
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tinyplot)
+library(dplyr)
+library(mosaicData)
+
+# 実用的な既定値として、安定版の動的テーマから始める。
+tinytheme("clean2")
+
+knitr::opts_chunk$set(
+  fig.align = "center",
+  out.width = "88%",
+  cache = FALSE
+)
+
+data("HELPrct", package = "mosaicData")
+data("Gestation", package = "mosaicData")
+data("Utilities", package = "mosaicData")
+
+# HELPrctの公式ドキュメントに記載された変数から、HELP研究の作業用データを再構築する。
+# 元のHELPrctオブジェクトは変更しない。
+help_baseline <- HELPrct |>
+  mutate(
+    primary_substance = factor(
+      substance,
+      levels = c("alcohol", "cocaine", "heroin"),
+      labels = c("アルコール", "コカイン", "ヘロイン")
+    ),
+    serious_suicidal_thoughts = factor(
+      g1b,
+      levels = c("no", "yes"),
+      labels = c("なし", "あり")
+    ),
+    housing_status = factor(
+      homeless,
+      levels = c("housed", "homeless"),
+      labels = c("住居あり", "ホームレス状態")
+    ),
+    average_daily_drinks = i1
+  )
+
+# カテゴリ変数を表示するための集計。
+help_substance_percent <- help_baseline |>
+  count(primary_substance, name = "n") |>
+  mutate(proportion = n / sum(n))
+
+help_housing_percent <- help_baseline |>
+  count(primary_substance, housing_status, name = "n") |>
+  group_by(primary_substance) |>
+  mutate(proportion = n / sum(n)) |>
+  ungroup()
+
+# HELP研究の数値変数を表示するための表。
+help_mental_health <- help_baseline |>
+  select(
+    id, cesd, mcs, serious_suicidal_thoughts, primary_substance
+  )
+
+help_suicidality <- help_baseline |>
+  select(id, serious_suicidal_thoughts, cesd)
+
+help_drinking <- help_baseline |>
+  select(id, average_daily_drinks, primary_substance)
+
+help_mcs_cesd_cor <- cor(
+  help_mental_health$mcs,
+  help_mental_health$cesd
+)
+
+# xlimとylimの視覚的効果を示すためだけに使用する中央80%の範囲。
+help_zoom_xlim <- unname(
+  quantile(help_mental_health$cesd, probs = c(0.10, 0.90))
+)
+help_zoom_ylim <- unname(
+  quantile(help_mental_health$mcs, probs = c(0.10, 0.90))
+)
+
+# Gestation：明確に定義された2つの母親の喫煙状況カテゴリを残す。
+gestation_smoking <- Gestation |>
+  filter(
+    smoke %in% c("never", "now"),
+    !is.na(wt)
+  ) |>
+  mutate(
+    smoke = factor(
+      smoke,
+      levels = c("never", "now"),
+      labels = c("喫煙歴なし", "現在喫煙中")
+    )
+  )
+
+gestation_smoking_complete <- gestation_smoking |>
+  filter(!is.na(gestation))
+
+gestation_wt_cor <- cor(
+  gestation_smoking_complete$wt,
+  gestation_smoking_complete$gestation
+)
+
+# Utilities：時系列表示、年別グループ表示、グラデーション表示を準備する。
+utilities_plot <- Utilities |>
+  arrange(year, month, day) |>
+  mutate(period = row_number())
+
+utilities_complete_years <- utilities_plot |>
+  group_by(year) |>
+  filter(n_distinct(month) == 12) |>
+  ungroup()
+
+utilities_gradient <- Utilities |>
+  filter(
+    !is.na(temp),
+    !is.na(totalbill),
+    !is.na(kwh)
+  )
+
+utilities_temp_total_cor <- cor(
+  utilities_gradient$temp,
+  utilities_gradient$totalbill
+)
+
+# ガス料金の散布図に使用する、少数で読みやすいラベルを選択する。
+# ラベルは、ガス料金が最も高い6つの請求期間を識別する。
+utilities_gas_scatter <- Utilities |>
+  filter(
+    !is.na(temp),
+    !is.na(gasbill)
+  ) |>
+  mutate(
+    billing_period = sprintf("%02d/%d", month, year),
+    gasbill_rank = rank(-gasbill, ties.method = "first"),
+    billing_period_label = if_else(
+      gasbill_rank <= 6L,
+      billing_period,
+      ""
+    )
+  )
+
+utilities_gas_temp_cor <- cor(
+  utilities_gas_scatter$temp,
+  utilities_gas_scatter$gasbill
+)
+
+stopifnot(
+  nrow(HELPrct) == 453L,
+  identical(help_baseline$average_daily_drinks, HELPrct$i1),
+  nrow(help_housing_percent) == 6L,
+  all(
+    abs(
+      tapply(
+        help_housing_percent$proportion,
+        help_housing_percent$primary_substance,
+        sum
+      ) - 1
+    ) < 1e-12
+  ),
+  all(complete.cases(help_mental_health)),
+  all(complete.cases(help_drinking)),
+  all(complete.cases(gestation_smoking_complete[c("gestation", "wt", "smoke")])),
+  all(complete.cases(utilities_gradient[c("temp", "totalbill", "kwh")])),
+  all(complete.cases(utilities_gas_scatter[c("temp", "gasbill")])),
+  sum(utilities_gas_scatter$billing_period_label != "") == 6L
+)
+```
+
+# tinyplotチュートリアル
+
+## `formula`（式）インターフェース
+
+### 2変数を描画する場合
+
+2つの変数を描画する場合、`~`の左側の変数は縦のy軸に、右側の変数は横のx軸に描画される。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable,
+  data = dataset
+)
+```
+
+::: {.callout-important title="tinyplotの式を読む"}
+- `y ~ x`では、`y`を縦軸に、`x`を横軸に配置する。
+- `~ x`では、要約する1つの変数を指定する。
+- `y ~ x | group`では、グループ化変数を追加する。
+- 式内の配置だけから、因果関係を導くことはできない。
+:::
+
+短縮形の別名`plt()`でも、同じ引数を使用できる。
+
+```r
+plt(
+  y_axis_variable ~ x_axis_variable,
+  data = dataset
+)
+```
+
+::: {.callout-tip title="plt() は tinyplot() の短縮形"}
+授業中は `plt()` を使うと素早く入力できる。機能は `tinyplot()` と完全に同じ。
+:::
+
+### 1変数を描画する場合
+
+1つの変数を描画する場合は、式の左辺を省略する。
+
+```r
+tinyplot(
+  ~ measured_variable,
+  data = dataset,
+  type = plot_type
+)
+```
+
+片側式は、表示する変数を指定する。`type`引数が表示形式を決めるため、もう一方の軸の意味も`type`によって決まる。`type = "barplot"`の場合、`~ x`という式は、`x`の各水準の度数、すなわち絶対度数を描画する。
+
+## 実用的な既定値としての動的テーマ
+
+テーマとは、整合的に設定されたグラフィックス・パラメータの集合である。テーマによって、余白、目盛ラベルの向き、グリッド、枠、パレット、タイトル位置をまとめて変更できる。
+
+```r
+tinytheme("clean2")
+```
+
+::: {.callout-note title="基準テーマ"}
+`tinytheme("clean2")`は、ラベルに応じて調整される余白、横向きの目盛ラベル、枠のない簡潔な外観を設定する。個別の図では、`theme = ...`を用いてこの基準を一時的に上書きできる。
+:::
+
+## プロットの向きを反転する
+
+`flip = TRUE`引数はプロットの向きを反転し、y軸を横方向に、x軸を縦方向に描画する。これは棒グラフ専用ではなく、`tinyplot()`全般で使用できる引数である。カテゴリ名を横向きの棒の脇に配置したほうが読みやすい場合に特に有用である。
+
+以下の例では、`HELPrct`の公式ドキュメントに記載された`substance`変数を再符号化した因子`primary_substance`を使用する。公式ドキュメントでは、この変数を`primary substance of abuse`と説明している。本文では、これを「主な乱用物質」と訳す。3つの水準は「アルコール」「コカイン」「ヘロイン」である。
+
+```{r}
+#| label: fig-tutorial-barplot-vertical
+#| fig-cap: "主な乱用物質別のHELP研究参加者数：縦向き表示。"
+#| fig-alt: "アルコール、コカイン、ヘロインを主な乱用物質として報告したHELP研究参加者数を示す縦向き棒グラフ。"
+
+tinyplot(
+  ~ primary_substance,
+  data = help_baseline,
+  type = "barplot",
+  theme = "clean2",
+  main = "主な乱用物質別のHELP研究参加者数",
+  xlab = "",
+  ylab = ""
+)
+```
+
+同じ度数は、`flip = TRUE`を追加すると横向きに表示できる。
+
+```{r}
+#| label: fig-tutorial-barplot-horizontal
+#| fig-cap: "主な乱用物質別のHELP研究参加者数：横向き表示。"
+#| fig-alt: "アルコール、コカイン、ヘロインを主な乱用物質として報告したHELP研究参加者数を示す横向き棒グラフ。カテゴリ名は、棒の脇に横書きで配置されている。"
+
+tinyplot(
+  ~ primary_substance,
+  data = help_baseline,
+  type = "barplot",
+  flip = TRUE,
+  theme = "clean2",
+  main = "主な乱用物質別のHELP研究参加者数",
+  xlab = "",
+  ylab = ""
+)
+```
+
+- `flip = TRUE`は、同じ表示の向きを変更する。
+- カテゴリ名が長い場合、横向きの棒は読みやすさを改善する。
+- 動的テーマ`"clean2"`は、ラベル幅に応じて余白を調整する。
+- プロットタイトルが表示内容を明示しているため、軸タイトルは省略している。
+
+## `tpar()`で独立したプロットを並べる
+
+このチュートリアルの一部の図では、複数の独立したプロット指定を1つの表示内で比較する。`tinyplot`はbase Rのグラフィックスシステムを通じて描画するため、`tpar()`で単純な複数パネルのレイアウトを作成できる。
+
+```r
+local({
+  old_layout <- tpar(mfrow = c(2, 2))
+  on.exit(tpar(old_layout))
+
+  tinyplot(...)
+  tinyplot(...)
+  tinyplot(...)
+  tinyplot(...)
+})
+```
+
+`tpar(mfrow = c(2, 2))`という指定は、使用中のグラフィックスデバイスを2行2列に分割する。続く`tinyplot()`呼び出しは、4つのパネルを行方向に順番に埋める。以前のレイアウトは`old_layout`として保存され、ローカルブロックの終了時に自動的に復元される。周囲の`local({ ... })`ブロックは、一時的なレイアウト用オブジェクトをワークスペースに残さない。
+
+::: {.callout-important title="目的に合った結合方法を選ぶ"}
+- 1つの指定をカテゴリごとに繰り返す場合は、`facet = ~ group`を使う。
+- 同じ座標系にレイヤーを追加する場合は、`tinyplot_add()`を使う。
+- 異なる設定をもつ独立したプロットを比較する場合は、ローカルな`tpar(mfrow = ...)`レイアウトを使う。
+:::
+
+### 視覚的比較：動的テーマ
+
+::: {.callout-note title="次の例で使用するHELP研究の変数"}
+- `cesd`：ベースライン時点の数値型の抑うつ症状得点。値が高いほど、抑うつ症状が強い。
+- `mcs`：ベースライン時点の数値型のSF-36 MCS（精神的側面のQOLサマリースコア）。値が低いほど、精神的側面のQOLが低い。
+- `serious_suicidal_thoughts`：`HELPrct$g1b`を再符号化したカテゴリ変数。水準は「なし」と「あり」であり、ベースライン前30日間に、自殺について深刻に考えたことを報告したかを記録する。
+:::
+
+次の2×2表示では、CRAN安定版で利用できる4つの有用な動的テーマ、`"clean2"`、`"classic"`、`"minimal"`、`"ridge2"`を比較する。最初の3パネルでは同じグループ別散布図を用いる。最後のパネルでは、`"ridge2"`がリッジラインプロット専用のテーマであるため、意図的にリッジラインプロットを用いる。
+
+```{r}
+#| label: fig-tutorial-theme-gallery
+#| fig-cap: "tinyplot安定版の4つの動的テーマ：clean2、classic、minimal、ridge2。"
+#| fig-alt: "2×2のテーマ比較。3つのパネルは、SF-36 MCS（精神的側面のQOLサマリースコア）とCES-D抑うつ症状得点の関係を示し、自殺について深刻に考えたことの有無をグループとして表現する。使用するテーマはclean2、classic、minimalである。4つ目のパネルは、専用テーマridge2を使い、主な乱用物質別にSF-36 MCS（精神的側面のQOLサマリースコア）のリッジラインを示す。"
+#| fig-width: 8
+#| fig-height: 7
+
+local({
+  old_layout <- tpar(mfrow = c(2, 2))
+  on.exit(tpar(old_layout))
+
+  tinyplot(
+    mcs ~ cesd | serious_suicidal_thoughts,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.5,
+    legend = FALSE,
+    theme = "clean2",
+    main = 'theme = "clean2"',
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    mcs ~ cesd | serious_suicidal_thoughts,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.5,
+    legend = FALSE,
+    theme = "classic",
+    main = 'theme = "classic"',
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    mcs ~ cesd | serious_suicidal_thoughts,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.5,
+    legend = FALSE,
+    theme = "minimal",
+    main = 'theme = "minimal"',
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    primary_substance ~ mcs | primary_substance,
+    data = help_mental_health,
+    type = "ridge",
+    legend = FALSE,
+    theme = "ridge2",
+    main = 'theme = "ridge2"',
+    xlab = "SF-36 MCS",
+    ylab = ""
+  )
+})
+```
+
+`theme = ...`で指定したテーマは現在のプロットだけに適用され、その後は自動的に解除される。セットアップ・チャンクで指定した永続的な`tinytheme("clean2")`は、チュートリアル全体の基準として維持される。
+
+## 共通オプション
+
+以下のオプションは、カタログ全体で繰り返し使用するインターフェースをまとめたものである。
+
+### データ、式、グループ化、ファセット、プロットタイプの選択
+
+| 要素または引数 | 用途 |
+|---|---|
+| `formula` | 表示する変数を定義する。2変数の場合は`y ~ x`、1変数の場合は`~ x` |
+| `data` | 式に含まれる変数を格納するデータフレーム |
+| `type` | 文字列または`type_*()`コンストラクタで指定するプロットタイプ |
+| `| grouping_variable` | 式にグループ化変数を追加する |
+| `"by"` | `pch`、`lty`、`fill`、`cex`、`facet`などのオプションで、宣言済みのグループ化変数を再利用する |
+| `facet` | 個別のプロットパネルを定義する変数または式 |
+
+グループ化変数は、式の縦棒`|`の後に追加する。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable | grouping_variable,
+  data = dataset
+)
+```
+
+- カテゴリ型のグループ化変数は、既定では色で表現され、通常は凡例が自動的に作成される。
+- 数値型のグループ化変数は、連続的な色のグラデーションとグラデーション凡例を作成する。
+
+#### `"by"`でグループ化変数を再利用する
+
+グループ化変数を`|`の後に宣言すると、特別な文字列値`"by"`によって、その変数を他のオプションで再利用できる。変数名を繰り返す必要がなくなり、グループ別プロットを簡潔に記述できる。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable | grouping_variable,
+  data = dataset,
+  pch = "by",
+  lty = "by",
+  fill = "by",
+  cex = "by"
+)
+```
+
+::: {.callout-important title='"by"の意味'}
+文字列値`"by"`は変数を定義しない。`|`の後にすでに宣言されたグループ化変数を再利用する。
+:::
+
+同じ短縮指定は、ファセットにも使用できる。グループ化変数とファセット変数が同じ場合、`facet = "by"`は、片側ファセット式でグループ化変数を繰り返すことと同じである。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable | grouping_variable,
+  data = dataset,
+  facet = "by"
+)
+```
+
+同等だが、より冗長な書き方は次のとおりである。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable | grouping_variable,
+  data = dataset,
+  facet = ~ grouping_variable
+)
+```
+
+ベクトルを直接渡す構文では、最上位引数`by = grouping_variable`も利用できる。
+
+```r
+with(
+  dataset,
+  tinyplot(
+    x = x_axis_variable,
+    y = y_axis_variable,
+    by = grouping_variable
+  )
+)
+```
+
+::: {.callout-note title="ベクトルを直接渡す構文によるグループ化"}
+最上位の`by = grouping_variable`形式は、対話的に素早く作業する場合に有用である。このチュートリアルでは、`y ~ x | group`によって変数配置とグループ化を1つの式にまとめられるため、式構文を優先する。
+:::
+
+ファセットは、表示を個別のパネルに分割する。ファセット変数がグループ化変数と異なる場合、またはグループ化変数を宣言していない場合は、片側ファセット式を使用する。
+
+```r
+tinyplot(
+  y_axis_variable ~ x_axis_variable,
+  data = dataset,
+  facet = ~ panel_variable
+)
+```
+
+#### 視覚的比較：グループ化とファセット
+
+次の2つの図では、HELP研究の変数を固定したまま、表示構造を変更する。グループ化変数は、参加者が過去30日間に、自殺について深刻に考えたことを報告したかを記録する。グループ別プロットでは、1つの座標系の内部で色によってカテゴリを区別する。ファセット付きプロットでは、カテゴリを個別のパネルに分ける。
+
+```{r}
+#| label: fig-tutorial-grouping-example
+#| fig-cap: "1つの散布図上で、自殺について深刻に考えたことの有無を色で表現する。"
+#| fig-alt: "SF-36 MCS（精神的側面のQOLサマリースコア）とCES-D抑うつ症状得点のグループ別散布図。過去30日間に、自殺について深刻に考えたことを報告したかどうかを色で区別する。"
+
+tinyplot(
+  mcs ~ cesd | serious_suicidal_thoughts,
+  data = help_mental_health,
+  pch = 19,
+  alpha = 0.45,
+  legend = "right!",
+  theme = "clean2",
+  xlab = "CES-D得点",
+  ylab = "SF-36 MCS",
+  restore.par = TRUE
+)
+```
+
+```{r}
+#| label: fig-tutorial-faceting-example
+#| fig-cap: "自殺について深刻に考えたことの報告有無ごとに、精神的側面のQOLに関する散布図を別々のパネルに表示する。"
+#| fig-alt: "SF-36 MCS（精神的側面のQOLサマリースコア）とCES-D抑うつ症状得点の2つのファセット付き散布図。過去30日間に、自殺について深刻に考えたことを報告したかどうかをパネルで区別する。"
+#| fig-width: 8
+#| fig-height: 4
+
+tinyplot(
+  mcs ~ cesd,
+  data = help_mental_health,
+  facet = ~ serious_suicidal_thoughts,
+  pch = 19,
+  alpha = 0.45,
+  theme = "clean2",
+  xlab = "CES-D得点",
+  ylab = "SF-36 MCS"
+)
+```
+
+::: {.callout-note title="グループ化とファセット"}
+- 1つの座標系の中で比較することが重要な場合は、グループ化を使う。
+- 分離によって読みやすさが向上する場合は、ファセットを使う。
+- 両者を組み合わせるのは、重複した表現がパネル間でグループを対応づけて読む助けになる場合に限る。
+:::
+
+### タイトル、軸、スケール、向き
+
+| 引数 | 用途 |
+|---|---|
+| `main` | プロットタイトル |
+| `xlab`, `ylab` | 軸タイトル |
+| `xlim`, `ylim` | 表示する軸範囲 |
+| `flip` | y軸が横方向、x軸が縦方向になるように向きを反転する |
+
+#### 視覚的比較：`xlim`と`ylim`
+
+軸範囲は、表示される座標領域を制御する。データ自体を抽出または変換するわけではないが、表示範囲の外側にある観測値は図上では切り取られる。次の比較では、すべてのパネルで同じHELP研究の関係を使用する。狭い軸範囲には、セットアップ・チャンクで計算した中央80%の範囲を使用する。
+
+```{r}
+#| label: fig-tutorial-axis-limits-comparison
+#| fig-cap: "HELP研究の精神的側面のQOLに関する散布図に対するxlimとylimの効果。"
+#| fig-alt: "SF-36 MCS（精神的側面のQOLサマリースコア）とCES-D抑うつ症状得点の同一のHELP研究散布図を2×2で比較する。全範囲、横軸のみ制限、縦軸のみ制限、両軸を制限した表示を示す。"
+#| fig-width: 8
+#| fig-height: 7
+
+local({
+  old_layout <- tpar(mfrow = c(2, 2))
+  on.exit(tpar(old_layout))
+
+  tinyplot(
+    mcs ~ cesd,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.55,
+    theme = "clean2",
+    main = "座標領域の全範囲",
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    mcs ~ cesd,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.55,
+    xlim = help_zoom_xlim,
+    theme = "clean2",
+    main = "xlimを制限",
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    mcs ~ cesd,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.55,
+    ylim = help_zoom_ylim,
+    theme = "clean2",
+    main = "ylimを制限",
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+
+  tinyplot(
+    mcs ~ cesd,
+    data = help_mental_health,
+    pch = 19,
+    alpha = 0.55,
+    xlim = help_zoom_xlim,
+    ylim = help_zoom_ylim,
+    theme = "clean2",
+    main = "xlimとylimを制限",
+    xlab = "CES-D得点",
+    ylab = "SF-36 MCS"
+  )
+})
+```
+
+::: {.callout-caution title="表示範囲"}
+`xlim`と`ylim`は、目に見える座標領域を変更する。選択した範囲の外側にある観測値は、表示から切り取られる。実質的な解釈を伴う図では、制限した範囲を明示する。
+:::
+
+### 描画記号、色、グループ別の視覚表現
+
+| 引数 | 用途 |
+|---|---|
+| `pch` | 描画記号 |
+| `cex` | 記号の大きさ |
+| `lty` | 線種 |
+| `lwd` | 線幅 |
+| `col` | 線または境界線の色 |
+| `fill` | 背景の塗りつぶし |
+| `alpha` | `0`から`1`までの不透明度（`0`は完全に透明、`1`は完全に不透明） |
+| `palette` | パレット名、パレット生成関数、または色ベクトル |
+
+特別な値`"by"`は、`|`の後にすでに宣言されたグループ化変数を再利用する。次の2×2表示では、視覚表現を1つずつ変更する。`Gestation`の2つの数値変数、日数で表した妊娠期間`gestation`と、オンスで表した出生体重`wt`を使用する。グループ化変数`smoke`は、喫煙歴のない母親と、調査時点で喫煙中の母親を区別する。
+
+```{r}
+#| label: fig-tutorial-aesthetic-options-comparison
+#| fig-cap: "出生体重の散布図における、グループ別の色、記号の種類、不透明度、記号の大きさ。"
+#| fig-alt: "出生体重と妊娠期間の同一のグループ別散布図を2×2で比較する。第1パネルは母親の喫煙状況を自動的に色分けする。第2パネルでは記号の種類も変える。第3パネルでは不透明度を調整する。第4パネルでは記号も拡大する。"
+#| fig-width: 8
+#| fig-height: 7
+
+local({
+  old_layout <- tpar(mfrow = c(2, 2))
+  on.exit(tpar(old_layout))
+
+  tinyplot(
+    wt ~ gestation | smoke,
+    data = gestation_smoking_complete,
+    pch = 19,
+    cex = 0.8,
+    legend = FALSE,
+    theme = "clean2",
+    main = "グループ別の色を自動設定",
+    xlab = "妊娠期間（日）",
+    ylab = "出生体重（オンス）"
+  )
+
+  tinyplot(
+    wt ~ gestation | smoke,
+    data = gestation_smoking_complete,
+    pch = "by",
+    cex = 1.6,
+    legend = FALSE,
+    theme = "clean2",
+    main = 'pch = "by", cex = 1.6',
+    xlab = "妊娠期間（日）",
+    ylab = "出生体重（オンス）"
+  )
+
+  tinyplot(
+    wt ~ gestation | smoke,
+    data = gestation_smoking_complete,
+    pch = "by",
+    cex = 1.6,
+    alpha = 0.35,
+    legend = FALSE,
+    theme = "clean2",
+    main = "alpha = 0.35 を追加",
+    xlab = "妊娠期間（日）",
+    ylab = "出生体重（オンス）"
+  )
+
+  tinyplot(
+    wt ~ gestation | smoke,
+    data = gestation_smoking_complete,
+    pch = "by",
+    cex = 2.2,
+    alpha = 0.35,
+    legend = FALSE,
+    theme = "clean2",
+    main = "cex = 2.2 に拡大",
+    xlab = "妊娠期間（日）",
+    ylab = "出生体重（オンス）"
+  )
+})
+```
+
+- **色：** 既定のグループ別表現（`pch = 19` で小さめの丸点）。
+- **記号の種類：** `pch = "by"` でグループごとに異なる記号。`cex = 1.6` で拡大し、違いを明確に。
+- **不透明度：** `alpha = 0.35` で重なりを透けて見せる。
+- **記号の大きさ：** `cex = 2.2` まで拡大し、視認性を最大化。ただし、重なりが激しい場合は控えめに。
+
+次のプロットでは、同じオプションに明示的なパレットと外側の凡例を加え、1回の関数呼び出しで指定する。
+
+```{r}
+#| label: fig-tutorial-grouped-aesthetics
+#| fig-cap: "母親の喫煙状況別に示した、妊娠期間と出生体重の関係。"
+#| fig-alt: "横軸に日数で表した妊娠期間、縦軸にオンスで表した出生体重を置いたグループ別散布図。母親の喫煙状況カテゴリを色と記号の種類で表現する。記号は拡大され半透明であり、右外側の凡例がグループを示す。"
+
+tinyplot(
+  wt ~ gestation | smoke,
+  data = gestation_smoking_complete,
+  pch = "by",
+  cex = 1.15,
+  alpha = 0.45,
+  palette = "tableau",
+  legend = "right!",
+  xlab = "妊娠期間（日）",
+  ylab = "出生体重（オンス）",
+  restore.par = TRUE
+)
+```
+
+::: {.callout-tip title="最も単純な表現から始める"}
+まずグループ別の色を使う。記号の種類、不透明度、大きさを調整するのは、それぞれの追加が表示を改善する場合に限る。
+:::
+
+上の関数呼び出しでは、次の指定を行っている。
+
+- `pch = "by"`は、宣言済みのグループを記号の種類に再利用する。
+- `cex = 1.15`は、記号を拡大する。
+- `alpha = 0.45`は、点を半透明にして重なりを読み取りやすくする。
+- `legend = "right!"`は、凡例を描画領域の外側に配置する。
+
+`"by"`という短縮指定は、塗りつぶしにもグループを再利用できる。次の表示では、`|`の後でグループ化変数を一度だけ宣言し、`fill = "by"`によって対応するグループ別の色を密度曲線の下の領域に適用する。
+
+```{r}
+#| label: fig-tutorial-fill-by-density
+#| fig-cap: "母親の喫煙状況に応じて塗りつぶした出生体重の密度推定。"
+#| fig-alt: "重ねて表示した2つの出生体重の密度推定。色と半透明の塗りつぶしによって、喫煙歴のない母親と、調査時点で喫煙中の母親を区別する。"
+
+tinyplot(
+  ~ wt | smoke,
+  data = gestation_smoking,
+  type = "density",
+  fill = "by",
+  alpha = 0.30,
+  legend = "topright",
+  xlab = "出生体重（オンス）",
+  ylab = "推定密度",
+  restore.par = TRUE
+)
+```
+
+### 凡例
+
+グループ別プロットでは、凡例が自動的に作成される。頻繁に使う凡例の制御方法は次のとおりである。
+
+| 値 | 効果 |
+|---|---|
+| `NULL` | グループ化変数がある場合に凡例を自動作成する |
+| `FALSE`または`"none"` | 凡例を表示しない |
+| `"right"`、`"bottom"`などの位置名 | 凡例を描画領域の内側に配置する |
+| `"right!"`、`"bottom!"`などの位置名 | 凡例を描画領域の外側に配置し、余白を調整する |
+| `list("bottom!", ncol = 3)` | 外側に凡例を配置し、追加のレイアウト引数を渡す |
+
+前の例では、右外側の凡例と、内側の簡潔な凡例を示した。数値型のグループ化変数では、グラデーション凡例が自動的に作成される。
+
+::: {.callout-note title="公共料金の例で使用する変数"}
+- `temp`：請求期間中の平均気温。単位は華氏。
+- `totalbill`：公共料金総額。単位は米ドル。
+- `kwh`：電力使用量。単位はキロワット時。
+:::
+
+色は`kwh`を連続的に表現する。
+
+```{r}
+#| label: fig-tutorial-continuous-grouping
+#| fig-cap: "電力使用量を連続的な色尺度で表現した、住宅の公共料金総額と気温。"
+#| fig-alt: "請求期間中の平均気温と公共料金総額の散布図。連続的な色のグラデーションは、キロワット時で表した電力使用量を示す。"
+
+tinyplot(
+  totalbill ~ temp | kwh,
+  data = utilities_gradient,
+  pch = 19,
+  alpha = 0.75,
+  xlab = "請求期間中の平均気温（°F）",
+  ylab = "公共料金総額（米ドル）",
+  restore.par = TRUE
+)
+```
+
+`|`の後に数値型のグループ化変数を指定すると、連続的な色のグラデーションとグラデーション凡例が作成される。観測値は、ある住宅の公共料金記録から得られたものである。
+
+### レイヤーを追加する
+
+| 関数 | 用途 |
+|---|---|
+| `tinyplot_add(...)`または`plt_add(...)` | 直前に式構文で描いたプロットを引き継ぎ、レイヤーを追加する |
+
+`tinyplot_add()`は、直前に式構文で描いたプロットにレイヤーを追加する。直前の式、データ、グループ化変数、ファセット構造を引き継ぐ。別名は`plt_add()`である。
+
+線形モデルのレイヤーは、通常の最小二乗法で直線を当てはめる。
+
+$$
+\widehat{y} = \widehat{\beta}_0 + \widehat{\beta}_1 x.
+$$
+
+::: {.callout-important title="線形モデルのレイヤー"}
+- $\widehat{y}$は当てはめ値である。
+- $\widehat{\beta}_0$は推定された切片である。
+- $\widehat{\beta}_1$は推定された傾きであり、$x$が1単位増加したときの当てはめ値の平均的な変化を表す。
+- `type = "lm"`は、既定では線形モデルによる当てはめ線と95%信頼区間を描画する。
+- `type_lm(se = FALSE)`は、信頼区間を表示せずに当てはめ線を描画する。
+:::
+
+::: {.callout-caution title="関連と因果関係"}
+当てはめ線は、観測データにおける関連を要約する。それだけで因果関係を示すことはできない。
+:::
+
+次の例では、`facet = "by"`によって、宣言済みのグループ化変数`serious_suicidal_thoughts`を再利用し、片側ファセット式の繰り返しを避ける。
+
+```{r}
+#| label: fig-tutorial-facets-layers
+#| fig-cap: "自殺について深刻に考えたことの報告有無別に示した、抑うつ症状得点とSF-36 MCS（精神的側面のQOLサマリースコア）の関係、および線形モデルによる当てはめ線。"
+#| fig-alt: "SF-36 MCS（精神的側面のQOLサマリースコア）とCES-D抑うつ症状得点を比較する2つのファセット付き散布図。過去30日間に、自殺について深刻に考えたことを報告したかどうかをパネルで区別し、各パネルに線形モデルによる当てはめ線を示す。"
+#| fig-width: 8
+#| fig-height: 4
+
+tinyplot(
+  mcs ~ cesd | serious_suicidal_thoughts,
+  data = help_mental_health,
+  facet = "by",
+  pch = 19,
+  alpha = 0.35,
+  legend = FALSE,
+  xlab = "CES-D抑うつ症状得点",
+  ylab = "SF-36 MCS"
+)
+
+tinyplot_add(type = "lm")
+```
+
+### グラフィックス状態の復元と書き出し
+
+- **単独の図：** プロットの描画後に以前のグラフィックス・パラメータを復元するには、`restore.par = TRUE`を使う。
+- **レイヤーまたは注釈を続けて追加する図：** 追加が完了した後にだけ、グラフィックス状態を復元する。
+
+標準の書き出しには、`file`、`width`、`height`を使う。完全な書き出し例は付録Eに示す。
+
+# 解説付きプロット・カタログ
+
+カタログの各項目は、共通の順序で説明する。
+
+1. **問い：** 図が扱う実データ上の問い。
+2. **コード：** 再現可能な`tinyplot`の例。
+3. **図の読み方：** 変数と視覚表現の簡潔な説明。
+4. **解釈上の注意：** 内容上の制約が重要な場合に限って記載する。
+
+## カテゴリ変数
+
+### 割合の棒グラフ：主な乱用物質
+
+**問い。** HELP研究の参加者のうち、アルコール、コカイン、ヘロインを主な乱用物質として報告した者は、それぞれ何パーセントか。
+
+::: {.callout-note title="準備済みの割合変数"}
+- `primary_substance`は、「アルコール」「コカイン」「ヘロイン」の3水準をもつカテゴリ変数である。
+- `proportion`には、453人の参加者のうち、主な乱用物質の各カテゴリが占める割合が格納される。
+:::
+
+```{r}
+#| label: fig-bar-help-substance-percentage
+#| fig-cap: "主な乱用物質別に示したHELP研究参加者の割合。"
+#| fig-alt: "アルコール、コカイン、ヘロインを主な乱用物質として報告したHELP研究参加者の割合を示す棒グラフ。"
+
+tinyplot(
+  proportion ~ primary_substance,
+  data = help_substance_percent,
+  type = "barplot",
+  yaxl = "percent",
+  xlab = "主な乱用物質",
+  ylab = "参加者の割合"
+)
+```
+
+::: {.callout-note title="図の読み方"}
+- 割合は、描画前に計算している。
+- `yaxl = "percent"`は、保存されている値を変更せずに目盛ラベルの形式を変更する。
+- 度数は参加者数を、パーセントはチュートリアルで使用する部分集合に占める構成割合を表す。
+:::
+
+### 積み上げ割合棒グラフ：主な乱用物質別の住居状況
+
+**問い。** ベースライン時点の住居状況は、主な乱用物質のカテゴリ間でどのように異なるか。
+
+::: {.callout-note title="変数"}
+- `primary_substance`は、「アルコール」「コカイン」「ヘロイン」の3水準をもつカテゴリ変数である。
+- `housing_status`は、「住居あり」と「ホームレス状態」の2水準をもつカテゴリ変数である。
+- `proportion`には、主な乱用物質の各カテゴリの内部で計算した割合が格納される。
+:::
+
+```{r}
+#| label: fig-bar-help-housing-percentage
+#| fig-cap: "主な乱用物質カテゴリ内の、ベースライン時点における住居状況の構成。"
+#| fig-alt: "アルコール、コカイン、ヘロインという主な乱用物質のカテゴリ内で、住居ありとホームレス状態の割合を示す積み上げ棒グラフ。"
+
+tinyplot(
+  proportion ~ primary_substance | housing_status,
+  data = help_housing_percent,
+  type = "barplot",
+  yaxl = "percent",
+  fill = 0.6,
+  xlab = "主な乱用物質",
+  ylab = "主な乱用物質カテゴリ内の割合"
+)
+```
+
+::: {.callout-note title="積み上げ棒グラフの読み方"}
+- 各棒は、主な乱用物質の1カテゴリを表す。
+- 2つの部分は、住居がある参加者とホームレス状態にある参加者を示す。
+- 各棒の内部で、2つの部分の合計は1になる。
+- この比較は記述統計によるものである。
+:::
+
+## 数値分布
+
+### ヒストグラム：抑うつ症状得点
+
+**問い。** HELP研究の部分集合において、ベースライン時点の抑うつ症状得点はどのように分布しているか。
+
+```{r}
+#| label: fig-hist-help-cesd-breaks
+#| fig-cap: "4通りの階級境界設定によるHELP研究のCES-Dヒストグラム。"
+#| fig-alt: "ベースライン時点の抑うつ症状得点のヒストグラムを2×2で比較する。同じデータについて、Sturges規則と、10、20、40という数値による階級分割の目安を用いる。"
+#| fig-width: 8
+#| fig-height: 7
+
+local({
+  old_layout <- tpar(mfrow = c(2, 2))
+  on.exit(tpar(old_layout))
+
+  tinyplot(
+    ~ cesd,
+    data = help_baseline,
+    type = type_histogram(breaks = "Sturges"),
+    theme = "clean2",
+    main = 'breaks = "Sturges"',
+    xlab = "CES-D抑うつ症状得点",
+    ylab = "度数"
+  )
+
+  tinyplot(
+    ~ cesd,
+    data = help_baseline,
+    type = type_histogram(breaks = 10),
+    theme = "clean2",
+    main = "breaks = 10",
+    xlab = "CES-D抑うつ症状得点",
+    ylab = "度数"
+  )
+
+  tinyplot(
+    ~ cesd,
+    data = help_baseline,
+    type = type_histogram(breaks = 20),
+    theme = "clean2",
+    main = "breaks = 20",
+    xlab = "CES-D抑うつ症状得点",
+    ylab = "度数"
+  )
+
+  tinyplot(
+    ~ cesd,
+    data = help_baseline,
+    type = type_histogram(breaks = 40),
+    theme = "clean2",
+    main = "breaks = 40",
+    xlab = "CES-D抑うつ症状得点",
+    ylab = "度数"
+  )
+})
+```
+
+::: {.callout-note title="CES-D得点"}
+`cesd`は、ベースライン時点の数値型の抑うつ症状得点である。値が高いほど、抑うつ症状が強い。
+:::
+
+- ヒストグラムは、値を区間に分割する。
+- 階級境界の設定は、見た目の形状に影響する。
+- `breaks`に指定する数値は目安であり、実際には扱いやすい階級境界が選択される。
+- ビンの設定規則や、ヒストグラム固有の別のオプションを明示的に制御する必要がある場合は、`type_histogram()`を使う。
+
+### ファセット付きヒストグラム：母親の喫煙状況別の出生体重
+
+**問い。** 喫煙歴のない母親から生まれた乳児と、調査時点で喫煙中の母親から生まれた乳児では、出生体重の分布はどのように異なるか。
+
+```{r}
+#| label: fig-hist-birth-weight-smoking
+#| fig-cap: "母親の喫煙状況別の出生体重分布。"
+#| fig-alt: "喫煙歴のない母親から生まれた乳児と、調査時点で喫煙中の母親から生まれた乳児について、出生体重を比較する2つのヒストグラム。"
+
+tinyplot(
+  ~ wt,
+  data = gestation_smoking,
+  type = "histogram",
+  facet = ~ smoke,
+  xlab = "出生体重（オンス）",
+  ylab = "度数"
+)
+```
+
+::: {.callout-note title="比較可能なパネル"}
+- 2つのファセットは、同じ横軸スケールを使う。
+- 安定版`tinyplot 0.6.1`では、既定でパネル間に共通の階級境界を使う。
+- 共通のスケールと共通の階級境界によって、直接比較が可能になる。
+- パネル固有の階級境界が実質的に正当化される場合に限り、`type_histogram(free.breaks = TRUE)`を使う。
+:::
+
+### ラグマーク付き密度推定：母親の喫煙状況別の出生体重
+
+**問い。** 平滑化した出生体重分布は、どのように比較できるか。
+
+```{r}
+#| label: fig-density-rug-smoking
+#| fig-cap: "母親の喫煙状況別の出生体重の密度推定とラグマーク。"
+#| fig-alt: "母親の喫煙状況別に出生体重を比較する2つのファセット付き密度プロット。ラグマークは個々の観測値を示す。"
+
+tinyplot(
+  ~ wt | smoke,
+  data = gestation_smoking,
+  type = "density",
+  facet = ~ smoke,
+  fill = "by",
+  legend = FALSE,
+  xlab = "出生体重（オンス）",
+  ylab = "推定密度"
+)
+
+tinyplot_add(type = "rug")
+```
+
+::: {.callout-important title="密度推定とラグマーク"}
+- 密度曲線は、分布をなめらかに表したものである。
+- ラグマークは、個々の観測値を示す。
+- 曲線の形状は、平滑化の強さによって変わる。調整が必要なときは `type_density()` を使う。
+:::
+
+### ジッター点を重ねた箱ひげ図：抑うつ症状と自殺念慮
+
+**問い。** ベースライン時点の抑うつ症状得点は、参加者が過去30日間に自殺について深刻に考えたことを報告したかどうかによって、どのように異なるか。
+
+```{r}
+#| label: fig-boxplot-jitter-help-cesd-suicidality
+#| fig-cap: "自殺について深刻に考えたことの報告有無別に示した、ベースライン時点の抑うつ症状得点。"
+#| fig-alt: "HELP研究参加者が過去30日間に自殺について深刻に考えたことを報告したかどうかによって、ベースライン時点のCES-D抑うつ症状得点を比較する2つの箱ひげ図。半透明のジッター点を重ねている。"
+
+tinyplot(
+  cesd ~ serious_suicidal_thoughts,
+  data = help_suicidality,
+  type = "boxplot",
+  xlab = "過去30日間の自殺念慮",
+  ylab = "CES-D抑うつ症状得点"
+)
+
+tinyplot_add(
+  type = type_jitter(factor = 0.45),
+  pch = 16,
+  cex = 0.6,
+  alpha = 0.25
+)
+```
+
+::: {.callout-note title="図の読み方"}
+- **変数：** `cesd`は、ベースライン時点の数値型得点である。値が高いほど、抑うつ症状が強い。
+- **グループ化変数：** `serious_suicidal_thoughts`は、元の`g1b`を再符号化した変数であり、ベースライン前30日間に、自殺について深刻に考えたことを報告したかを記録する。
+- **表示：** 箱ひげ図は分布を要約し、ジッター点は個々の観測値を保持する。
+:::
+
+::: {.callout-caution title="解釈"}
+この図は、2つのベースライン変数間の関連を記述する。因果の方向を示すものではない。
+:::
+
+### ジッター点を重ねた箱ひげ図：主な乱用物質別の1日平均飲酒量
+
+**問い。** 1日平均飲酒量（標準単位）は、主な乱用物質のカテゴリ間でどのように異なるか。
+
+::: {.callout-note title="1日平均飲酒量"}
+- `average_daily_drinks`は、`HELPrct`の公式ドキュメントに記載された`i1`変数に数値型の別名を付けたものである。
+- ベースライン前30日間の飲酒量を、標準単位による1日平均として記録する。
+- `primary_substance`はカテゴリ変数であり、参加者が報告した主な乱用物質を記録する。
+:::
+
+```{r}
+#| label: fig-boxplot-jitter-help-average-drinks-substance
+#| fig-cap: "主な乱用物質別の1日平均飲酒量。"
+#| fig-alt: "ベースライン前30日間の1日平均飲酒量（標準単位）を、アルコール、コカイン、ヘロインという主な乱用物質のカテゴリ間で比較する3つの箱ひげ図。半透明のジッター点を重ねている。"
+
+tinyplot(
+  average_daily_drinks ~ primary_substance,
+  data = help_drinking,
+  type = "boxplot",
+  xlab = "主な乱用物質",
+  ylab = "1日平均飲酒量（標準単位）"
+)
+
+tinyplot_add(
+  type = type_jitter(factor = 0.45),
+  pch = 19,
+  alpha = 0.35
+)
+```
+
+::: {.callout-note title="図の読み方"}
+- 箱ひげ図は分布を要約し、ジッター点は観測値を示す。
+- 主な乱用物質のカテゴリは、参加者が主として乱用していたと報告した物質を示す。複数の物質を併用していなかったことを意味するわけではない。
+:::
+
+### リッジラインプロット：主な乱用物質別の精神的側面のQOL
+
+**問い。** ベースライン時点のSF-36 MCSの分布は、主な乱用物質のカテゴリ間でどのように異なるか。
+
+```{r}
+#| label: fig-ridge-help-mcs-substance
+#| fig-cap: "主な乱用物質別のSF-36 MCS分布。"
+#| fig-alt: "アルコール、コカイン、ヘロインという主な乱用物質のカテゴリ間で、ベースライン時点のSF-36 MCS（精神的側面のQOLサマリースコア）を比較するリッジラインプロット。"
+
+tinyplot(
+  primary_substance ~ mcs | primary_substance,
+  data = help_mental_health,
+  type = "ridge",
+  theme = "ridge2",
+  legend = FALSE,
+  xlab = "SF-36 MCS",
+  ylab = "主な乱用物質"
+)
+```
+
+::: {.callout-note title="リッジラインプロット"}
+- 各横方向の曲線は、1つの密度推定を表す。
+- `mcs`は数値型であり、得点が低いほど精神的側面のQOLが低い。
+- `primary_substance`は、「アルコール」「コカイン」「ヘロイン」の3水準をもつカテゴリ変数である。
+- 専用テーマ`"ridge2"`は、この図にのみ適用される。
+:::
+
+リッジラインは、大きなファセット格子を使わずに複数の分布を比較する場合に有用である。曲線は共通の横軸スケールで比較する。重なりが大きいと、分布間の違いが見えにくくなることがある。
+
+
+## 数値変数間の関係
+
+繰り返し扱う数値変数間の関係には、それぞれ異なる分析上の役割がある。
+
+1. `mcs ~ cesd`は、HELP研究のベースライン得点を用いて、抑うつ症状と精神的側面のQOLの関連を検討する。
+2. `wt ~ gestation | smoke`は、`Gestation`を用いて、2つの母親の喫煙状況カテゴリを区別しながら、出生体重と妊娠期間を比較する。
+3. `gasbill ~ temp`は、住宅のガス料金と気温の関連を検討し、選択的なテキストラベルを例示する。ここで、`gasbill`は米ドルで表した住宅のガス料金であり、`temp`は華氏で表した請求期間中の平均気温である。
+
+当てはめた線形モデルのレイヤーは、次の式を推定する。
+
+$$
+\widehat{y} = \widehat{\beta}_0 + \widehat{\beta}_1 x.
+$$
+
+::: {.callout-important title="当てはめ線"}
+- $\widehat{y}$は当てはめ値である。
+- $\widehat{\beta}_0$は推定された切片である。
+- $\widehat{\beta}_1$は推定された傾きであり、$x$が1単位増加したときの当てはめ値の平均的な変化を表す。
+- 研究デザインが因果的な解釈を支持しない限り、この線は記述的な要約である。
+:::
+
+### 当てはめ線付き散布図：抑うつ症状と精神的側面のQOL
+
+**問い。** HELP研究の部分集合において、ベースライン時点の抑うつ症状得点は、SF-36 MCSとどのように関連するか。
+
+```{r}
+#| label: fig-scatter-help-mcs-cesd
+#| fig-cap: "CES-D抑うつ症状得点とSF-36 MCSの関係、および線形モデルによる当てはめ線。"
+#| fig-alt: "横軸にCES-D抑うつ症状得点、縦軸にSF-36 MCS（精神的側面のQOLサマリースコア）を置いた散布図。線形モデルによる当てはめ線が関連を要約する。"
+
+tinyplot(
+  mcs ~ cesd,
+  data = help_mental_health,
+  pch = 19,
+  alpha = 0.45,
+  xlab = "CES-D抑うつ症状得点",
+  ylab = "SF-36 MCS"
+)
+
+tinyplot_add(type = "lm")
+```
+
+::: {.callout-note title="変数と尺度の方向"}
+- `cesd`：数値型得点。値が高いほど、抑うつ症状が強い。
+- `mcs`：数値型のSF-36 MCS（精神的側面のQOLサマリースコア）。値が低いほど、精神的側面のQOLが低い。
+- チュートリアルで使用する部分集合における相関：`r round(help_mcs_cesd_cor, 3)`。
+:::
+
+::: {.callout-caution title="解釈"}
+当てはめ線は、ベースライン時点で観測された関係を要約する。因果の方向を示すものではない。
+:::
+
+### グループ別の当てはめ線付き散布図：出生体重と妊娠期間
+
+**問い。** 出生体重は妊娠期間とどのように関連し、観測された関係は母親の喫煙状況カテゴリ間でどのように異なるか。
+
+```{r}
+#| label: fig-scatter-gestation-weight-smoking
+#| fig-cap: "母親の喫煙状況別に示した、妊娠期間と出生体重の関係、および線形モデルによる当てはめ線。"
+#| fig-alt: "横軸に日数で表した妊娠期間、縦軸にオンスで表した出生体重を置いたグループ別散布図。色によって、喫煙歴のない母親と、調査時点で喫煙中の母親を区別し、線形モデルによる当てはめ線が各グループ内の関係を要約する。"
+
+tinyplot(
+  wt ~ gestation | smoke,
+  data = gestation_smoking_complete,
+  pch = "by",
+  alpha = 0.40,
+  legend = "right!",
+  xlab = "妊娠期間（日）",
+  ylab = "出生体重（オンス）"
+)
+
+tinyplot_add(type = "lm")
+```
+
+::: {.callout-note title="変数"}
+- `gestation`：日数で表した数値型の妊娠期間。
+- `wt`：オンスで表した数値型の出生体重。
+- `smoke`：カテゴリ型の母親の喫煙状況。
+- 全体で計算した相関：`r round(gestation_wt_cor, 3)`。
+:::
+
+グループ別の線は、観測された関連を要約する。喫煙の因果効果を推定するものではない。
+
+### ラベルと当てはめ線付き散布図：ガス料金と気温
+
+**問い。** 住宅の公共料金に含まれるガス料金は平均気温とどのように関連し、どの請求期間でガス料金が最も高かったか。
+
+準備済みの変数`billing_period_label`には、ガス料金が最も高い6つの請求期間について月と年のテキストを格納し、それ以外のすべての観測値には空文字列を格納する。
+
+```{r}
+#| label: fig-scatter-utilities-gasbill-temperature-labelled
+#| fig-cap: "選択した請求期間のラベルと線形モデルによる当てはめ線を示した、平均気温と住宅のガス料金の関係。"
+#| fig-alt: "横軸に華氏で表した請求期間中の平均気温、縦軸に米ドルで表した住宅のガス料金を置いた散布図。線形モデルによる当てはめ線は右下がりである。テキストラベルは、ガス料金が最も高い6つの請求期間を示す。"
+
+tinyplot(
+  gasbill ~ temp,
+  data = utilities_gas_scatter,
+  pch = 19,
+  alpha = 0.55,
+  xlab = "請求期間中の平均気温（°F）",
+  ylab = "ガス料金（米ドル）",
+  yaxl = "$"
+)
+
+tinyplot_add(type = "lm")
+
+tinyplot_add(
+  type = type_text(
+    labels = utilities_gas_scatter$billing_period_label,
+    pos = 3,
+    offset = 0.25,
+    xpd = NA
+  ),
+  cex = 0.68
+)
+```
+
+::: {.callout-note title="変数"}
+- `temp`：華氏で表した請求期間中の平均気温。
+- `gasbill`：米ドルで表した住宅のガス料金。
+- 各観測値は、ある住宅における1つの請求期間を表す。
+- 相関：`r round(utilities_gas_temp_cor, 3)`。
+:::
+
+::: {.callout-tip title="選択的なラベル"}
+明確な分析目的に役立つ観測値にのみラベルを付ける。通常、すべての点にラベルを付けると読みやすさが低下する。
+:::
+
+当てはめ線は、ある住宅の記録を直線で要約したものである。一般母集団に成り立つ関係を示すものでも、気温だけの因果効果を分離するものでもない。安定版`tinyplot 0.6.1`では、`type = "lm"`によって、既定で当てはめ線と95%信頼区間が描画される。区間を非表示にするには`type_lm(se = FALSE)`を、信頼水準を変更するには`type_lm(level = ...)`を使う。
+
+## 順序付き系列
+
+### 点と線：時系列順のガス料金
+
+**問い。** 観測された請求期間を通じて、ガス料金はどのように変化したか。
+
+派生数値変数`period`は、公共料金の記録を請求年、月、日の順に並べた後の行番号である。これによって、観測値が時系列順に配置される。
+
+```{r}
+#| label: fig-lines-utilities-chronological
+#| fig-cap: "時系列順に示した住宅のガス料金。"
+#| fig-alt: "請求期間を通じたガス料金を示す、時系列順の点と線のプロット。"
+
+tinyplot(
+  gasbill ~ period,
+  data = utilities_plot,
+  type = "b",
+  xlab = "時系列順の請求期間",
+  ylab = "ガス料金（米ドル）"
+)
+```
+
+::: {.callout-note title="順序付き系列"}
+- `gasbill`の単位は米ドルである。
+- `period`は、派生した時系列インデックスである。
+- `type = "b"`は、点とそれらを結ぶ線を組み合わせる。
+- 線は順序を表示するものであり、当てはめた統計モデルではない。
+:::
+
+### グループ別の線：12か月分の記録がそろった年の月別系列
+
+**問い。** 月ごとのガス料金の年内パターンは、12か月分の記録がそろった年の間でどのように異なるか。
+
+`Utilities`の公式ドキュメントに記載された暦を表す数値変数`month`と`year`は、請求月と請求年を記録する。`year`を因子に変換すると、色分けされた年ごとの線のためのカテゴリ型グループ化変数が作成される。
+
+```{r}
+#| label: fig-lines-utilities-years
+#| fig-cap: "12か月分の記録がそろった年における、月ごとの住宅のガス料金。"
+#| fig-alt: "12か月分の記録がそろった6つの年について示した、月ごとのガス料金の線。年を色で区別し、複数列の凡例を描画領域の下に配置する。"
+
+tinyplot(
+  gasbill ~ month | factor(year),
+  data = utilities_complete_years,
+  type = "l",
+  lwd = 2,
+  legend = list("bottom!", ncol = 6, cex = 0.75),
+  xlab = "請求月",
+  ylab = "ガス料金（米ドル）",
+  restore.par = TRUE
+)
+```
+
+::: {.callout-note title="年ごとの月別系列"}
+- `factor(year)`は、色分けされた年ごとのグループを作成する。
+- 各線は、12か月分の記録がそろった1つの年について、月ごとの観測値を結ぶ。
+- 色によって、年ごとの月別系列を区別する。
+- 準備済みの表には、12か月すべてが含まれる年だけを残している。
+:::
+
+
+## 確率分布を描画する
+
+::: {.callout-important title="観測データの分布と理論分布"}
+- ヒストグラム、密度推定、Q-Qプロットは、観測データを要約する。
+- 確率関数は、数学的モデルを記述する。
+- 両者を置き換え可能な表示として解釈してはならない。
+:::
+
+base Rは標準的な分布の関数を提供し、`tinyplot`は選択した範囲に連続関数を描画するための`type_function()`を提供する。
+
+一般的な構文は次のとおりである。
+
+```r
+tinyplot(
+  x = c(lower_limit, upper_limit),
+  type = type_function(
+    fun = distribution_function,
+    args = list(parameter = value),
+    n = 101
+  )
+)
+```
+
+主な構成要素は次のとおりである。
+
+| 構成要素 | 意味 |
+|---|---|
+| `x` | 横軸に表示する範囲 |
+| `fun` | 評価する`x`の関数。既定値は`dnorm` |
+| `args` | `fun`に渡す追加パラメータの名前付きリスト |
+| `n` | 関数を評価する横軸上の点の数。既定値は`101` |
+| `...` | 線を描画する関数に渡す追加のグラフィックス引数 |
+
+Rでは、確率分布関数の命名に共通の規則を使う。
+
+| 接頭辞 | 意味 | 正規分布の例 |
+|---|---|---|
+| `d` | 連続分布の密度、または離散分布の確率質量 | `dnorm(x)` |
+| `p` | 累積確率$P(X \leq x)$ | `pnorm(x)` |
+| `q` | 累積確率に対応する分位点 | `qnorm(p)` |
+| `r` | シミュレーションによる乱数 | `rnorm(n)` |
+
+base Rで頻繁に使う分布族には、次のものがある。
+
+| 分布 | 密度または質量 | 累積確率 | 分位点 | シミュレーション |
+|---|---|---|---|---|
+| 正規分布 | `dnorm()` | `pnorm()` | `qnorm()` | `rnorm()` |
+| Studentの$t$分布 | `dt()` | `pt()` | `qt()` | `rt()` |
+| カイ二乗分布 | `dchisq()` | `pchisq()` | `qchisq()` | `rchisq()` |
+| $F$分布 | `df()` | `pf()` | `qf()` | `rf()` |
+| 一様分布 | `dunif()` | `punif()` | `qunif()` | `runif()` |
+| 指数分布 | `dexp()` | `pexp()` | `qexp()` | `rexp()` |
+| 二項分布 | `dbinom()` | `pbinom()` | `qbinom()` | `rbinom()` |
+| ポアソン分布 | `dpois()` | `ppois()` | `qpois()` | `rpois()` |
+
+`type_function()`は、連続関数に最も適している。離散型の確率質量関数は、取り得る値で評価し、それらの間を連続曲線で補間せずに描画する。
+
+### 標準正規分布の確率密度
+
+```{r}
+#| label: fig-function-normal-standard
+#| fig-cap: "標準正規分布の確率密度。"
+#| fig-alt: "マイナス4から4までの標準正規分布の確率密度を示す曲線。"
+
+tinyplot(
+  x = -4:4,
+  type = type_function(
+    fun = dnorm,
+    args = list(mean = 0, sd = 1)
+  ),
+  xlab = "x",
+  ylab = "確率密度"
+)
+```
+
+- `type_function()`は、指定した横軸範囲で`dnorm()`を評価する。
+- `args`内の名前付き要素は、`dnorm()`に渡される。
+- 標準正規分布では、`mean = 0`、`sd = 1`である。
+- 短縮形の`type = "function"`は、既定値の`dnorm()`を使う。
+
+### 標準正規分布の累積分布関数
+
+```{r}
+#| label: fig-function-normal-cdf
+#| fig-cap: "標準正規分布の累積分布関数。"
+#| fig-alt: "マイナス4から4までの標準正規分布の累積確率を示す曲線。"
+
+tinyplot(
+  x = -4:4,
+  type = type_function(fun = pnorm),
+  xlab = "x",
+  ylab = "累積確率"
+)
+```
+
+- 曲線は$P(X \leq x)$を示す。
+- 閾値が増加しても累積確率は減少しないため、曲線は単調非減少である。
+
+### 二項分布の確率質量関数
+
+```{r}
+#| label: fig-function-binomial
+#| fig-cap: "試行回数10、成功確率2分の1の二項分布の確率質量関数。"
+#| fig-alt: "試行回数10、成功確率2分の1の場合について、成功回数0から10までの二項確率を示す縦線。"
+
+binomial_x <- 0:10
+
+tinyplot(
+  x = binomial_x,
+  y = dbinom(binomial_x, size = 10, prob = 0.5),
+  type = "h",
+  xlab = "成功回数",
+  ylab = "確率"
+)
+```
+
+- 二項確率変数は、整数値を取る。
+- 確率質量関数を`0:10`で評価し、縦線で描画する。
+- 値を滑らかな連続曲線で結ぶと、分布を誤って表現することになる。
+
+## Q-Qプロット
+
+### 正規Q-Qプロット：出生体重
+
+**問い。** 出生体重の分布は、正規分布にどの程度近いか。
+
+```{r}
+#| label: fig-qq-birth-weight
+#| fig-cap: "出生体重の正規Q-Qプロット。"
+#| fig-alt: "乳児の出生体重についての正規分位点－分位点プロット。"
+
+tinyplot(
+  ~ wt,
+  data = Gestation,
+  type = "qq",
+  xlab = "理論上の正規分位点",
+  ylab = "観測された出生体重の分位点"
+)
+```
+
+::: {.callout-note title="正規Q-Qプロットの読み方"}
+- 横軸は、正規分布の理論分位点を示す。
+- 縦軸は、観測された出生体重の分位点を示す。
+- 点がおおむね基準線に沿っていれば、正規分布モデルと概ね整合している。
+- 系統的な湾曲や裾での乖離は、正規分布モデルとの不整合を示す。
+:::
+
+# 付録
+
+## 付録A：図で使用するデータセットと変数
+
+カタログでは、次の3つのデータセットを使用する。`HELPrct`が中心的なデータセットである。`Gestation`と`Utilities`は、より明確な統計的構造を示せる場合に使用する補助データセットである。
+
+| データセットのドキュメント | 観測数 | 図で使用する変数 |
+|---|---:|---|
+| [`HELPrct`](https://cran.r-project.org/web/packages/mosaicData/refman/mosaicData.html#HELPrct) | 成人参加者453人 | `substance`, `homeless`, `g1b`, `cesd`, `mcs`, `i1` |
+| [`Gestation`](https://cran.r-project.org/web/packages/mosaicData/refman/mosaicData.html#Gestation) | 出生1,236件 | `wt`, `gestation`, `smoke` |
+| [`Utilities`](https://cran.r-project.org/web/packages/mosaicData/refman/mosaicData.html#Utilities) | 請求期間117件 | `month`, `day`, `year`, `temp`, `kwh`, `totalbill`, `gasbill` |
+
+### `HELPrct`
+
+::: {.callout-note title="HELPrctの研究背景"}
+- `HELPrct`は、Sametほか（2003）が報告したHealth Evaluation and Linkage to Primary Care（HELP）研究の教育用部分集合である。
+- この研究では、解毒治療施設に入院した成人患者を対象として募集した。
+- このデータセットには、公式ドキュメントに記載された一連のベースライン変数について欠測のない453人が含まれる。
+:::
+
+| 元の変数 | 型 | 尺度、符号化、または単位 | このチュートリアルでの解釈 |
+|---|---|---|---|
+| `substance` | 因子 | `alcohol`, `cocaine`, `heroin` | 参加者が報告した主な乱用物質（原資料の`primary substance of abuse`）。本文では、「アルコール」「コカイン」「ヘロイン」というラベルをもつ`primary_substance`に再符号化する |
+| `homeless` | 因子 | `housed`, `homeless` | ベースライン時点の住居状況。「住居あり」「ホームレス状態」というラベルをもつ`housing_status`に再符号化する |
+| `g1b` | 因子 | `no`, `yes` | ベースライン前30日間に、自殺について深刻に考えたことの有無。`serious_suicidal_thoughts`に再符号化する |
+| `cesd` | 数値型得点 | 観測範囲：`r min(HELPrct$cesd)`から`r max(HELPrct$cesd)` | ベースライン時点のCES-D抑うつ症状得点。値が高いほど症状が強い |
+| `mcs` | 数値型得点 | 観測範囲：`r round(min(HELPrct$mcs), 1)`から`r round(max(HELPrct$mcs), 1)` | ベースライン時点のSF-36 MCS（精神的側面のQOLサマリースコア）。値が低いほど精神的側面のQOLが低い |
+| `i1` | 数値型数量 | 1日平均飲酒量（標準単位）。観測範囲：`r min(HELPrct$i1)`から`r max(HELPrct$i1)` | ベースライン前30日間の飲酒量を、標準単位による1日平均として記録する。`average_daily_drinks`という別名を付ける |
+
+### `Gestation`
+
+::: {.callout-note title="Gestationの研究背景"}
+- `Gestation`には、Child Health and Development Studiesによる出生と親に関する情報が含まれる。
+- 例では、喫煙歴のない母親と、調査時点で喫煙中の母親を残す。
+- このチュートリアルでは、分布の比較と出生体重の関係を示すために、このデータを使用する。
+:::
+
+| 変数 | 型 | 尺度、符号化、または単位 | 解釈 |
+|---|---|---|---|
+| `wt` | 数値型測定値 | オンス | 乳児の出生体重 |
+| `gestation` | 数値型測定値 | 日 | 妊娠期間 |
+| `smoke` | 因子 | 準備済み部分集合：「喫煙歴なし」「現在喫煙中」 | 母親の喫煙状況 |
+
+### `Utilities`
+
+::: {.callout-note title="Utilitiesの背景"}
+`Utilities`には、ある住宅の公共料金請求書から得られた117件の観測値が含まれる。
+:::
+
+| 変数 | 型 | 尺度、符号化、または単位 | 解釈 |
+|---|---|---|---|
+| `month` | 暦を表す数値変数 | 1から12 | 請求月 |
+| `day` | 暦を表す数値変数 | 月内の日 | 料金を計算した日 |
+| `year` | 暦を表す数値変数 | 暦年 | 請求年 |
+| `temp` | 数値型測定値 | 華氏 | 請求期間中の平均気温 |
+| `kwh` | 数値型測定値 | キロワット時 | 請求期間中の電力使用量 |
+| `totalbill` | 数値型金額 | 米ドル | 公共料金総額 |
+| `gasbill` | 数値型金額 | 米ドル | ガス料金 |
+| `period` | 派生した数値型インデックス | 時系列順 | 年、月、請求日の順に並べた後の行番号 |
+| `billing_period_label` | 派生した文字列ラベル | 月と年 | ガス料金が最も高い6つの請求期間にのみ表示する |
+
+::: {.callout-note title="関連するHELP研究データセット"}
+`mosaicData`には、`HELPrct`より17人多い参加者を含み、一部のベースライン変数に欠測がある`HELPmiss`と、5時点の記録および多数の追加変数を含む`HELPfull`も収録されている。これらのデータセットは、欠測データ、反復測定、論文の再現に関する後続の作業に適している。
+:::
+
+## 付録B：インストールとバージョン確認
+
+```r
+install.packages(c("tinyplot", "mosaicData", "dplyr", "downlit"))
+
+library(tinyplot)
+library(mosaicData)
+library(dplyr)
+
+packageVersion("tinyplot")
+```
+
+このチュートリアルは、CRAN安定版`tinyplot 0.6.1`を対象とする。`downlit`パッケージは、knitr文書におけるQuarto HTMLの`code-link: true`オプションを有効にする。
+
+## 付録C：構文リファレンス
+
+| 作業 | 構文 |
+|---|---|
+| 2変数プロット | `tinyplot(y ~ x, data = dat)` |
+| 1変数プロット | `tinyplot(~ x, data = dat, type = "...")` |
+| 短縮形の別名 | `plt(y ~ x, data = dat)` |
+| 度数棒グラフ | `tinyplot(~ category, data = dat, type = "barplot")` |
+| 反転した度数棒グラフ | `tinyplot(~ category, data = dat, type = "barplot", flip = TRUE, theme = "clean2", main = "...", xlab = "", ylab = "")` |
+| ヒストグラム | `tinyplot(~ numerical_variable, data = dat, type = "histogram")` |
+| グループ別プロット | <code>tinyplot(y ~ x &#124; group, data = dat)</code> |
+| グループ別の線 | <code>tinyplot(y ~ x &#124; group, data = dat, type = "l")</code> |
+| グループ別の塗りつぶし | <code>tinyplot(y ~ x &#124; group, data = dat, fill = "by")</code> |
+| 連続型のグループ化変数 | <code>tinyplot(y ~ x &#124; numeric_group, data = dat)</code> |
+| 式によるファセット | `tinyplot(y ~ x, data = dat, facet = ~ group)` |
+| 同じグループ化変数とファセット変数 | <code>tinyplot(y ~ x &#124; group, data = dat, facet = "by")</code> |
+| 当てはめた線形モデルのレイヤーを追加 | `tinyplot_add(type = "lm")` |
+| ジッター点を追加 | `tinyplot_add(type = type_jitter(factor = 0.45))` |
+| ラグマークを追加 | `tinyplot_add(type = "rug")` |
+| テキストラベルを追加 | `tinyplot_add(type = type_text(labels = labels, pos = 3))` |
+| 一時的なテーマ | `theme = "clean"` |
+| 永続的なテーマを解除 | `tinytheme()` |
+| 連続関数を描画 | `tinyplot(x = c(lower, upper), type = type_function(fun = dnorm, args = list(...)))` |
+| プロットを保存 | `file = "figure.png", width = 8, height = 5` |
+
+::: {.callout-note title="グループ化の構文"}
+Rコードでは、グループ化に通常の縦棒`|`を使う。`y ~ x | group`と記述し、縦棒の前にバックスラッシュを追加しない。
+:::
+
+## 付録D：使用したプロットタイプ
+
+| タイプ | 用途 |
+|---|---|
+| `"p"` | 点 |
+| `"l"` | 線 |
+| `"b"` | 点と線 |
+| `"h"` | 縦線 |
+| `"barplot"` | カテゴリ別の度数、または指定した棒の高さ |
+| `"histogram"` | 数値変数の度数分布 |
+| `"density"` | 平滑化した数値分布 |
+| `"boxplot"` | 四分位点、中央値、ひげ、外れ値候補 |
+| `"jitter"` | 重なりを減らすために位置をわずかにずらした個別観測値 |
+| `"ridge"` | 複数の数値分布の比較 |
+| `"rug"` | 軸に沿って観測値を示す短い目盛 |
+| `"qq"` | 経験分位点と理論分位点の比較 |
+| `"lm"` | 線形モデルによる当てはめ線と信頼区間 |
+| `"text"` | 観測座標に配置する注釈 |
+| `"function"` | 数学関数 |
+
+## 付録E：プロットを保存する
+
+公式ビネットでは、`file`、`width`、`height`を使った標準の書き出し方法を説明している。
+
+```r
+tinyplot(
+  gasbill ~ temp,
+  data = utilities_gas_scatter,
+  file = "gasbill_temperature.png",
+  width = 8,
+  height = 5
+)
+```
+
+## 付録F：演習課題
+
+1. `HELPrct`を使い、度数棒グラフと割合の棒グラフによって主な乱用物質のカテゴリを比較する。
+2. 主な乱用物質の度数を縦向きと横向きで表示する。`flip = TRUE`の効果を説明する。
+3. 積み上げ割合棒グラフを使い、主な乱用物質のカテゴリ内で住居状況を比較する。分母を明確に述べる。
+4. 2通りの階級境界設定で`cesd`のヒストグラムを描画する。階級境界が表示をどのように変えるかを説明する。
+5. 箱ひげ図とジッター点を使い、`g1b`別に`cesd`を比較する。この図が記述的である理由を説明する。
+6. 箱ひげ図とジッター点を使い、`substance`別に1日平均飲酒量（標準単位、`i1`）を比較する。
+7. `mcs ~ cesd`を検討し、当てはめた線形モデルのレイヤーを追加する。式$\widehat{y} = \widehat{\beta}_0 + \widehat{\beta}_1 x$における切片と傾きを定義する。
+8. `Gestation`を使い、ファセット付きヒストグラムとラグマーク付き密度推定によって、母親の喫煙状況別に出生体重を比較する。
+9. `Gestation`を使い、`wt ~ gestation | smoke`を検討し、グループ別に当てはめた線形モデルのレイヤーを追加する。
+10. `Utilities`を使い、`totalbill ~ temp | kwh`を検討する。グラデーション凡例によって3つ目の数値変数がどのように追加されるかを説明する。
+11. `Utilities`を使い、`gasbill ~ temp`を検討し、当てはめた線形モデルのレイヤーと、選択した請求期間のラベルを追加する。すべての観測値にラベルを付けると読みやすさが低下する理由を説明する。
+12. `Utilities`を使い、`gasbill ~ period`によって時系列順のガス料金を描画し、次に色分けしたグループ別の線で、12か月分の記録がそろった年を比較する。
+13. `type_function()`を使い、平均と標準偏差が異なる正規密度を描画する。
+
+## 付録G：解釈ガイド
+
+| 表示 | 主な用途 | 重要な制約 |
+|---|---|---|
+| 棒グラフ | カテゴリ別の度数または割合を比較する | 分母を明確に定義する必要がある |
+| ヒストグラム | 経験的な数値分布を検討する | 見た目は階級境界の設定に依存する |
+| 密度推定 | 平滑化した数値分布を比較する | 曲線は平滑化の選択に依存する |
+| 箱ひげ図 | 数値分布を簡潔に比較する | 観測値を追加しない限り、多くの個別値が見えない |
+| リッジラインプロット | 複数の数値分布を比較する | 重なりとスケールが読みやすさに影響する |
+| 散布図 | 2つの数値変数間の関連を検討する | 関連は因果関係を確立しない |
+| ファセット付きプロット | 個別パネルでグループを比較する | 比較前にスケールを確認する必要がある |
+| 当てはめた線形モデルのレイヤー | 推定された切片と傾きをもつ直線的な関連を要約する | 当てはめた関連が自動的に因果関係になるわけではない |
+| 順序付きの点と線のプロット | 時系列順または実質的に意味のある順序で数値系列を表示する | 結ぶ線は順序を示すものであり、当てはめた統計的関係ではない |
+| Q-Qプロット | 理論分布との整合性を検討する | 乖離には実質的な解釈が必要である |
+| 理論関数プロット | 数学的な確率モデルを表示する | 観測データの分布ではない |
+
+## 付録H：用語集
+
+| 用語 | 意味 |
+|---|---|
+| CES-D | Center for Epidemiologic Studies Depression Scale。値が高いほど、抑うつ症状が強い |
+| SF-36 MCS | SF-36の精神的側面のQOLサマリースコア。値が低いほど、精神的側面のQOLが低い |
+| 観測上の関連 | 因果的に解釈する十分な根拠がないまま、データで観測された関係 |
+| グループ化変数 | 観測値を、個別の視覚表現で示すカテゴリまたは値に分割する変数 |
+| ファセット | 観測値の部分集合を表示するための個別パネル |
+| レイヤー | 既存のプロットに追加するグラフィックス要素 |
+| 当てはめた線形モデルの線 | 観測データから推定した$\widehat{y} = \widehat{\beta}_0 + \widehat{\beta}_1 x$という形の直線 |
+| 切片 | $x = 0$のときの当てはめ値$\widehat{\beta}_0$ |
+| 傾き | $x$が1単位増加したときの当てはめ値の推定変化$\widehat{\beta}_1$ |
+| 順序付き系列 | 時間または別の実質的に意味のある順序で並べた観測値 |
+| ラグマーク | 軸に沿って観測値を示す短い目盛 |
+| ヒストグラムの階級境界 | 数値をビンに分ける境界 |
+| カーネル密度推定 | 経験的な数値分布を平滑化して推定したもの |
+| ジッター | 観測値の重なりを減らすために描画位置に加える小さなずれ |
+| リッジラインプロット | 複数の分布を比較するために縦方向に配置した密度曲線 |
+| Q-Qプロット | 観測分位点と理論分布の分位点を比較するプロット |
+| 確率密度 | 連続変数の確率分布を記述する関数。区間の確率は、その区間における密度の積分で与えられる |
+| 確率質量 | 離散変数が各値を取る確率 |
+| 累積分布関数 | $P(X \leq x)$を与える関数 |
+
+## 付録I：公式資料
+
+ウェブサイトのビネットは、パッケージの作業手順を説明している。ウェブサイトには開発版の機能が含まれる可能性があるため、このチュートリアルの実行可能な例は、CRAN安定版のマニュアルとタグ付き`v0.6.1`ビネットのソースに照らして確認した。
+
+- Quartoのコールアウトに関するドキュメント： <https://quarto.org/docs/authoring/callouts.html>
+- Quarto HTMLのコードリンクに関するドキュメント： <https://quarto.org/docs/output-formats/html-code.html#code-linking>
+- 描画済みの`tinyplot`導入ビネット： <https://grantmcdermott.com/tinyplot/vignettes/introduction.html>
+- 描画済みの`tinyplot`プロットタイプのビネット： <https://grantmcdermott.com/tinyplot/vignettes/types.html>
+- 描画済みの`tinyplot`テーマのビネット： <https://grantmcdermott.com/tinyplot/vignettes/themes.html>
+- 描画済みの`tinyplot`ヒントのビネット： <https://grantmcdermott.com/tinyplot/vignettes/tips.html>
+- 公式の`type_barplot()`リファレンス： <https://grantmcdermott.com/tinyplot/man/type_barplot.html>
+- 公式CRAN `mosaicData`リファレンス・マニュアル： <https://cran.r-project.org/web/packages/mosaicData/refman/mosaicData.html>
+- 安定版`v0.6.1`導入ビネットのソース： <https://github.com/grantmcdermott/tinyplot/blob/v0.6.1/vignettes/introduction.qmd>
+- 安定版`v0.6.1`プロットタイプのビネットのソース： <https://github.com/grantmcdermott/tinyplot/blob/v0.6.1/vignettes/types.qmd>
+- 安定版`v0.6.1`テーマのビネットのソース： <https://github.com/grantmcdermott/tinyplot/blob/v0.6.1/vignettes/themes.qmd>
+- 安定版`v0.6.1`ヒントのビネットのソース： <https://github.com/grantmcdermott/tinyplot/blob/v0.6.1/vignettes/tips.qmd>
+- CRAN安定版`tinyplot`マニュアル： <https://cran.r-project.org/web/packages/tinyplot/refman/tinyplot.html>
+- Samet, J. H., Larson, M. J., Horton, N. J., Doyle, K., Winter, M., and Saitz, R. (2003). "Linking alcohol- and drug-dependent adults to primary medical care: a randomized controlled trial of a multi-disciplinary health intervention in a detoxification unit." *Addiction*, 98, 509-516.
+- HELP研究のドキュメント： <https://nhorton.people.amherst.edu/help/>
